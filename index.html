@@ -173,7 +173,7 @@
             <div class="form-group">
                 <label for="charsetSelect">Target Encoding Character Set</label>
                 <select id="charsetSelect">
-                    <option value="UTF-8" selected>UTF-8</option>
+                    <option value="utf-8" selected>utf-8</option>
                     <option value="UTF-16">UTF-16</option>
                     <option value="UTF-32">UTF-32</option>
                     <option value="UTF-7">UTF-7</option>
@@ -259,9 +259,9 @@
 
 <script>
     function convertStringToBytes(str, encoding) {
-        encoding = encoding.toUpperCase();
-        if (encoding === 'UTF-8') return new TextEncoder().encode(str);
+        if (encoding.toLowerCase() === 'utf-8') return new TextEncoder().encode(str);
         
+        encoding = encoding.toUpperCase();
         if (encoding.startsWith('UTF-16') || encoding.startsWith('UCS-2')) {
             const buf = new ArrayBuffer(str.length * 2);
             const view = new DataView(buf);
@@ -298,8 +298,7 @@
         return btoa(binString);
     }
 
-    // Fixed implementation to cleanly isolate display styling vs raw clipboard text
-    function createVariationElement(title, displayText, rawEncodedTextOnly) {
+    function createVariationElement(title, encodedTextFormat) {
         const div = document.createElement('div');
         div.className = 'variation-card';
         
@@ -309,15 +308,15 @@
 
         const pre = document.createElement('pre');
         pre.className = 'code-box';
-        pre.innerText = displayText;
+        pre.innerText = encodedTextFormat;
 
         const button = document.createElement('button');
         button.className = 'copy-btn';
         button.innerText = 'Copy';
         
-        // This ensures ONLY the pure encoded content string gets sent to the clipboard
+        // Fixed: Directly reference the encoded text format to pass it cleanly into the clipboard
         button.onclick = () => {
-            navigator.clipboard.writeText(rawEncodedTextOnly);
+            navigator.clipboard.writeText(encodedTextFormat);
             button.innerText = 'Copied!';
             setTimeout(() => button.innerText = 'Copy', 1200);
         };
@@ -349,87 +348,70 @@
         // =========================================================
         b64Container.appendChild(createVariationElement(
             "STANDARD STRUCTURAL FORMAT", 
-            `=?${charset}?B?${b64String}?=`,
-            b64String
+            `=?${charset}?B?${b64String}?=`
         ));
 
         if(b64String.length > 2) {
             const mid = Math.ceil(b64String.length / 2);
-            const b64RawSplit = `${b64String.substring(0, mid)}\r\n${b64String.substring(mid)}`;
             b64Container.appendChild(createVariationElement(
                 "RFC MULTI-LINE STRUCTURAL SPLIT (WITH FOLDING SPACING)", 
-                `=?${charset}?B?${b64String.substring(0, mid)}?=\r\n =?${charset}?B?${b64String.substring(mid)}?=`,
-                b64RawSplit
+                `=?${charset}?B?${b64String.substring(0, mid)}?=\r\n =?${charset}?B?${b64String.substring(mid)}?=`
             ));
         }
 
         let b64SlicesDisplay = [];
-        let b64SlicesRaw = [];
         for (let i = 0; i < text.length; i += step) {
             const chunk = text.substring(i, i + step);
             const chunkEncoded = bytesToBase64(convertStringToBytes(chunk, charset));
             b64SlicesDisplay.push(`=?${charset}?B?${chunkEncoded}?=`);
-            b64SlicesRaw.push(chunkEncoded);
         }
         b64Container.appendChild(createVariationElement(
             `FRACTIONAL CHARACTER SLICE SPLIT (EVERY ${step} CHARS)`, 
-            b64SlicesDisplay.join('\r\n '),
-            b64SlicesRaw.join('\r\n')
+            b64SlicesDisplay.join('\r\n ')
         ));
 
         let singleCharB64Display = [];
-        let singleCharB64Raw = [];
         for (let i = 0; i < text.length; i++) {
             const chunkEncoded = bytesToBase64(convertStringToBytes(text[i], charset));
             singleCharB64Display.push(`=?${charset}?B?${chunkEncoded}?=`);
-            singleCharB64Raw.push(chunkEncoded);
         }
         b64Container.appendChild(createVariationElement(
             "SINGLE CHARACTER ATOM SPLIT (1 CHAR PER WRAPPER)", 
-            singleCharB64Display.join('\r\n '),
-            singleCharB64Raw.join('\r\n')
+            singleCharB64Display.join('\r\n ')
         ));
 
         let rawTokens = text.split(/(\s+)/);
         let spaceBoundB64Display = [];
-        let spaceBoundB64Raw = [];
         rawTokens.forEach(t => {
             if (!t) return;
             const chunkEncoded = bytesToBase64(convertStringToBytes(t, charset));
             spaceBoundB64Display.push(`=?${charset}?B?${chunkEncoded}?=`);
-            spaceBoundB64Raw.push(chunkEncoded);
         });
         b64Container.appendChild(createVariationElement(
             "STRICT SPACE AND WORD TOKEN BOUNDARY SEPARATION", 
-            spaceBoundB64Display.join('\r\n '),
-            spaceBoundB64Raw.join('\r\n')
+            spaceBoundB64Display.join('\r\n ')
         ));
 
-        let staggeredB64Display = [], staggeredB64Raw = [], idx = 0, curStep = 2;
+        let staggeredB64Display = [], idx = 0, curStep = 2;
         while (idx < text.length) {
             const chunk = text.substring(idx, idx + curStep);
             const chunkEncoded = bytesToBase64(convertStringToBytes(chunk, charset));
             staggeredB64Display.push(`=?${charset}?B?${chunkEncoded}?=`);
-            staggeredB64Raw.push(chunkEncoded);
             idx += curStep; curStep++;
         }
         b64Container.appendChild(createVariationElement(
             "ASYMMETRIC STAGGERED ROW PROGRESSION SPLIT", 
-            staggeredB64Display.join('\r\n '),
-            staggeredB64Raw.join('\r\n')
+            staggeredB64Display.join('\r\n ')
         ));
 
         let quadB64Display = [];
-        let quadB64Raw = [];
         for (let i = 0; i < text.length; i += 2) {
             const chunkEncoded = bytesToBase64(convertStringToBytes(text.substring(i, i + 2), charset));
             quadB64Display.push(`=?${charset}?B?${chunkEncoded}?=`);
-            quadB64Raw.push(chunkEncoded);
         }
         b64Container.appendChild(createVariationElement(
             "STRICT PAIR TOKEN SPLIT (2 CHAR MATRIX LAYOUT)", 
-            quadB64Display.join('\r\n '),
-            quadB64Raw.join('\r\n')
+            quadB64Display.join('\r\n ')
         ));
 
         // =========================================================
@@ -441,8 +423,7 @@
         }
         qpContainer.appendChild(createVariationElement(
             "STRICT HEXADECIMAL OBFUSCATION (EVERY CHARACTER ENCODED)", 
-            `=?${charset}?Q?${totalHexQP}?=`,
-            totalHexQP
+            `=?${charset}?Q?${totalHexQP}?=`
         ));
 
         let hybridQP = "";
@@ -454,8 +435,7 @@
         }
         qpContainer.appendChild(createVariationElement(
             "HEXADECIMAL SPACING STYLE (=20 SYNTAX HYBRID)", 
-            `=?${charset}?Q?${hybridQP}?=`,
-            hybridQP
+            `=?${charset}?Q?${hybridQP}?=`
         ));
 
         let underscoreQP = "";
@@ -467,69 +447,57 @@
         }
         qpContainer.appendChild(createVariationElement(
             "UNDERSCORE SPACING STYLE (_ ALTERNATIVE SYNTAX)", 
-            `=?${charset}?Q?${underscoreQP}?=`,
-            underscoreQP
+            `=?${charset}?Q?${underscoreQP}?=`
         ));
 
         let qpSlicesDisplay = [];
-        let qpSlicesRaw = [];
         for (let i = 0; i < text.length; i += step) {
             const sBytes = convertStringToBytes(text.substring(i, i + step), charset);
             let sHex = "";
             for(let j=0; j<sBytes.length; j++) sHex += "=" + sBytes[j].toString(16).toUpperCase().padStart(2, '0');
             qpSlicesDisplay.push(`=?${charset}?Q?${sHex}?=`);
-            qpSlicesRaw.push(sHex);
         }
         qpContainer.appendChild(createVariationElement(
             `FRACTIONAL HEX CHARACTER SLICING (EVERY ${step} CHARS)`, 
-            qpSlicesDisplay.join('\r\n '),
-            qpSlicesRaw.join('\r\n')
+            qpSlicesDisplay.join('\r\n ')
         ));
 
         let spaceBoundQPDisplay = [];
-        let spaceBoundQPRaw = [];
         rawTokens.forEach(t => {
             if (!t) return;
             const b = convertStringToBytes(t, charset);
             let sHex = "";
             for(let k=0; k<b.length; k++) sHex += "=" + b[k].toString(16).toUpperCase().padStart(2, '0');
             spaceBoundQPDisplay.push(`=?${charset}?Q?${sHex}?=`);
-            spaceBoundQPRaw.push(sHex);
         });
         qpContainer.appendChild(createVariationElement(
             "WORD AND WHITESPACE BOUNDARY HEX SPLITS", 
-            spaceBoundQPDisplay.join('\r\n '),
-            spaceBoundQPRaw.join('\r\n')
+            spaceBoundQPDisplay.join('\r\n ')
         ));
 
         let singleCharQPDisplay = [];
-        let singleCharQPRaw = [];
         for (let i = 0; i < text.length; i++) {
             const b = convertStringToBytes(text[i], charset);
             let sHex = "";
             for(let k=0; k<b.length; k++) sHex += "=" + b[k].toString(16).toUpperCase().padStart(2, '0');
             singleCharQPDisplay.push(`=?${charset}?Q?${sHex}?=`);
-            singleCharQPRaw.push(sHex);
         }
         qpContainer.appendChild(createVariationElement(
             "SINGLE CHARACTER HEX ATOM SPLIT (1 HEX SYMBOL PER WRAPPER)", 
-            singleCharQPDisplay.join('\r\n '),
-            singleCharQPRaw.join('\r\n')
+            singleCharQPDisplay.join('\r\n ')
         ));
 
-        let staggeredQPDisplay = [], staggeredQPRaw = [], qpIdx = 0, qpStep = 2;
+        let staggeredQPDisplay = [], qpIdx = 0, qpStep = 2;
         while (qpIdx < text.length) {
             const b = convertStringToBytes(text.substring(qpIdx, qpIdx + qpStep), charset);
             let sHex = "";
             for(let m=0; m<b.length; m++) sHex += "=" + b[m].toString(16).toUpperCase().padStart(2, '0');
             staggeredQPDisplay.push(`=?${charset}?Q?${sHex}?=`);
-            staggeredQPRaw.push(sHex);
             qpIdx += qpStep; qpStep++;
         }
         qpContainer.appendChild(createVariationElement(
             "ASYMMETRIC STAGGERED PROGRESSIVE HEX SPLIT", 
-            staggeredQPDisplay.join('\r\n '),
-            staggeredQPRaw.join('\r\n')
+            staggeredQPDisplay.join('\r\n ')
         ));
     }
 
